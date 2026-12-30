@@ -1,0 +1,8 @@
+node_modules/
+.expo/
+*.log
+*.pid
+*.orig*
+*.diff
+/*.png
+run.sh

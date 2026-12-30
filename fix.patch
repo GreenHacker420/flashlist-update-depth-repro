@@ -1,0 +1,62 @@
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js b/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js
+index 6799c8a..3631a15 100644
+--- a/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js
+@@ -25,6 +25,9 @@ import { RenderTimeTracker } from "./helpers/RenderTimeTracker";
+  * Main RecyclerView component that handles list rendering, scrolling, and item recycling.
+  * @template T - The type of items in the list
+  */
++// One layout pass can cost two React commits (this list, then its cell container
++// calling layout() again), and React throws at 50 nested updates.
++const MAX_LAYOUT_PASSES = 10;
+ const RecyclerViewComponent = (props, ref) => {
+     var _a, _b, _c, _d, _e;
+     // Destructure props and initialize refs
+@@ -62,6 +65,8 @@ const RecyclerViewComponent = (props, ref) => {
+     const { applyOffsetCorrection, computeFirstVisibleIndexForOffsetCorrection, applyInitialScrollIndex, handlerMethods, } = useRecyclerViewController(recyclerViewManager, ref, scrollViewRef, scrollAnchorRef);
+     // Initialize view holder collection ref
+     const viewHolderCollectionRef = useRef(null);
++    // Layout-driven renders made back to back, without yielding to the event loop.
++    const layoutPassCountRef = useRef(0);
+     // Hook to handle list loading
+     useOnListLoad(recyclerViewManager, onLoad);
+     // Hook to detect when scrolling reaches list bounds
+@@ -121,7 +126,15 @@ const RecyclerViewComponent = (props, ref) => {
+             // }
+             return { index, dimensions: layout };
+         });
+-        const hasExceededMaxRendersWithoutCommit = renderTimeTracker.hasExceededMaxRendersWithoutCommit();
++        // The tracker below is reset by a passive effect, which React flushes between these
++        // synchronous renders, so it cannot stop a loop on its own. This count only resets
++        // once the chain yields, and stops it before React's limit of 50 nested updates.
++        if (layoutPassCountRef.current === 0) {
++            setTimeout(() => { layoutPassCountRef.current = 0; }, 0);
++        }
++        layoutPassCountRef.current += 1;
++        const hasExceededMaxRendersWithoutCommit = layoutPassCountRef.current > MAX_LAYOUT_PASSES ||
++            renderTimeTracker.hasExceededMaxRendersWithoutCommit();
+         if (hasExceededMaxRendersWithoutCommit) {
+             console.warn(WarningMessages.exceededMaxRendersWithoutCommit);
+         }
+@@ -130,7 +143,8 @@ const RecyclerViewComponent = (props, ref) => {
+             // Trigger re-render if layout modifications were made
+             setRenderId((prev) => prev + 1);
+         }
+-        else {
++        else if (layoutPassCountRef.current <= MAX_LAYOUT_PASSES + 1) {
++            // One extra pass lets a capped list commit once, so it is still shown.
+             (_b = viewHolderCollectionRef.current) === null || _b === void 0 ? void 0 : _b.commitLayout();
+             applyOffsetCorrection();
+         }
+@@ -200,7 +214,10 @@ const RecyclerViewComponent = (props, ref) => {
+     const recyclerViewContext = useMemo(() => {
+         return {
+             layout: () => {
+-                setLayoutTreeId((prev) => prev + 1);
++                // Called when the container size changes, which can also flip forever.
++                if (layoutPassCountRef.current <= MAX_LAYOUT_PASSES) {
++                    setLayoutTreeId((prev) => prev + 1);
++                }
+             },
+             getRef: () => {
+                 if (recyclerViewManager.isDisposed) {

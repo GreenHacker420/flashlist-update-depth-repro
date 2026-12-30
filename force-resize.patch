@@ -1,0 +1,15 @@
+--- a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollection.js
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollection.js
+@@ -16,9 +16,10 @@
+     const { data, renderStack, getLayout, refHolder, onSizeChanged, renderItem, extraData, viewHolderCollectionRef, getChildContainerLayout, onCommitLayoutEffect, CellRendererComponent, ItemSeparatorComponent, onCommitEffect, horizontal, getAdjustmentMargin, currentStickyIndex, hideStickyHeaderRelatedCell, isInLastRow, inverted, } = props;
+     const [renderId, setRenderId] = React.useState(0);
+     const containerLayout = getChildContainerLayout();
+-    const fixedContainerSize = horizontal
++    // REPRO ONLY: stands in for a container whose size never settles.
++    const fixedContainerSize = (horizontal
+         ? containerLayout === null || containerLayout === void 0 ? void 0 : containerLayout.height
+-        : containerLayout === null || containerLayout === void 0 ? void 0 : containerLayout.width;
++        : containerLayout === null || containerLayout === void 0 ? void 0 : containerLayout.width) + (renderId % 2) * 0.01;
+     const recyclerViewContext = useRecyclerViewContext();
+     useLayoutEffect(() => {
+         if (renderId > 0) {
